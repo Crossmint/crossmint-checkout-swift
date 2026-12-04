@@ -107,14 +107,10 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         VERSION: ${{ inputs.version }}
       run: |
-        gh label create release --color "0E8A16" --description "Version bump PR. Merging it tags and releases." --force
+        gh label create release --color "0E8A16" --description "Version bump PR. Merging it creates a draft release." --force
         cat > /tmp/pr-body.md <<EOF
-        This PR bumps the SDK version to $VERSION. Merging it tags the release and publishes automatically.
+        Bumps the version to $VERSION. Merging creates a draft release to publish.
 
-        ## Changes
-        - Updated \`SDKVersion.swift\` to $VERSION
-
-        ## Changelog preview
         EOF
         cat /tmp/changelog.md >> /tmp/pr-body.md
         gh pr create \
