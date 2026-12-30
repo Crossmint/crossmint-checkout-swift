@@ -50,4 +50,7 @@ enum LogEvents {
     static let offrampCompleted = "checkout.offramp.completed"
     static let offrampCancelled = "checkout.offramp.cancelled"
     static let offrampError = "checkout.offramp.error"
+
+    static let orderIntentRailDropped = "checkout.orderIntent.rail.dropped"
+    static let orderIntentTicketDropped = "checkout.orderIntent.ticket.dropped"
 }

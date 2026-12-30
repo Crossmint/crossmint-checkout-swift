@@ -205,4 +205,30 @@ final class EventLoggingTests {
         #expect(entry?.level == .warning)
         #expect(entry?.attributes == ["event": "crypto:load.success", "reason": "no-web-view"])
     }
+
+    @Test func droppedRailLogsItsIdentityOnly() throws {
+        let json = #"""
+        {"orderIntentId":"oi-1","status":"active","expiresAt":"2030-12-31T23:59:59Z","rails":[
+            {"rail":"agentic-token","provider":"other","status":"active","credentialFormats":["card"],"token":"tok-1"},
+            {"rail":"spt","provider":"stripe","status":"active","credentialFormats":["identifier"]}
+        ]}
+        """#
+        _ = try JSONDecoder().decode(OrderIntent.self, from: Data(json.utf8))
+
+        #expect(spy.entries == [.init(
+            level: .warning,
+            message: LogEvents.orderIntentRailDropped,
+            attributes: ["rail": "agentic-token", "provider": "other", "railStatus": "active"]
+        )])
+    }
+
+    @Test func droppedTicketLogsNoneOfItsValues() throws {
+        let json = #"""
+        {"orderIntentId":"oi-1","status":"active","expiresAt":"2030-12-31T23:59:59Z","rails":[],
+        "verificationConfig":{"environment":"sandbox","publicApiKey":"key-1","allowanceId":"alw-1"}}
+        """#
+        _ = try JSONDecoder().decode(OrderIntent.self, from: Data(json.utf8))
+
+        #expect(spy.entries == [.init(level: .warning, message: LogEvents.orderIntentTicketDropped, attributes: nil)])
+    }
 }
