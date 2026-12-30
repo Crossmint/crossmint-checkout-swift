@@ -381,6 +381,64 @@ The API key needs the `payment-methods.read` and `payment-methods.update` scopes
 | `appearance` | `CheckoutAppearance?` | No | UI customization, as in checkout |
 | `consoleLogLevel` | `CheckoutLogLevel` | No | Minimum level of SDK messages written to the system console. Defaults to `.error` |
 
+## Collect a Private Value for an Agent Checkout
+
+`CrossmintProtectedInput` shows a field for a private value that an agent checkout asks for, for example a password. The value goes to Crossmint. It never reaches your app, and your app gets only an identifier. To find out which fields need it, see [Answer Questions](https://docs.crossmint.com/agents/checkouts/buyer-inputs).
+
+Decode a `ProtectedInputField` from each field of the agent checkout response that has the `protected` handling. The view shows only the input. Show the label, the button, and the error text yourself.
+
+```swift
+struct PasswordView: View {
+    let jwt: String
+    let field: ProtectedInputField
+    let onCollect: (String) -> Void
+    @StateObject private var controller = CrossmintProtectedInputController()
+    @State private var message: String?
+
+    var body: some View {
+        Text(field.label)
+        CrossmintProtectedInput(
+            apiKey: "ck_production_...",
+            jwt: jwt,
+            field: field,
+            controller: controller,
+            isInvalid: message != nil
+        )
+        if let message { Text(message) }
+        Button("Continue") { Task { await collect() } }
+            .disabled(!controller.isReady)
+    }
+
+    private func collect() async {
+        message = nil
+        do {
+            onCollect(try await controller.collect())
+        } catch .cancelled {
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+}
+```
+
+Send the identifier as the `protectedInputId` of the field in the answer to the agent checkout. Crossmint keeps the value for 24 hours. To keep it for a different time, use `collect(expiresAt:)`. The maximum is 7 days.
+
+A new token does not clear the field. When the buyer or the question changes, give the view a new `id(_:)`.
+
+The API key needs the `protected-inputs.create` scope.
+
+### CrossmintProtectedInput Properties
+
+| Property | Type | Required | Description |
+|---|---|---|---|
+| `apiKey` | `String` | Yes | Your client-side API key (`ck_...`) |
+| `jwt` | `String` | Yes | The token of the buyer. A new token does not reload the field |
+| `field` | `ProtectedInputField` | Yes | The field from the agent checkout response |
+| `controller` | `CrossmintProtectedInputController` | Yes | The state of the field (`isReady`) and `collect()` |
+| `isInvalid` | `Bool` | No | Shows the field as not valid. Defaults to `false` |
+| `appearance` | `CheckoutAppearance?` | No | UI customization, as in checkout |
+| `consoleLogLevel` | `CheckoutLogLevel` | No | Minimum level of SDK messages written to the system console. Defaults to `.error` |
+
 ## Example App
 
 See a full working example at [crossmint-swift-checkout-demo](https://github.com/Crossmint/crossmint-swift-checkout-demo).
