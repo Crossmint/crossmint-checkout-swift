@@ -18,6 +18,9 @@ struct HostedWebView: UIViewRepresentable {
     var logAttributes: [String: String] = [:]
     var onMessage: @MainActor (Any, BridgeResponder) -> Void = { _, _ in }
     var onLoadFailure: ((String, _ statusCode: Int?) -> Void)?
+    var onUpdate: (@MainActor () -> Void)?
+    var onPageOpened: (@MainActor (BridgeResponder) -> Void)?
+    var onPageClosed: (@MainActor (BridgeResponder) -> Void)?
 
     private static let messageHandlerName = "crossmint"
 
@@ -43,7 +46,12 @@ struct HostedWebView: UIViewRepresentable {
         }
         #endif
 
+        onUpdate?()
         context.coordinator.responder.webView = webView
+        if let onPageOpened {
+            let responder = context.coordinator.responder
+            Task { onPageOpened(responder) }
+        }
         context.coordinator.load(url, in: webView)
 
         return webView
@@ -78,6 +86,7 @@ struct HostedWebView: UIViewRepresentable {
 
     func updateUIView(_ uiView: WKWebView, context: Context) {
         context.coordinator.host = self
+        onUpdate?()
         if context.coordinator.loadedURL != url {
             context.coordinator.load(url, in: uiView)
         }
@@ -99,6 +108,10 @@ struct HostedWebView: UIViewRepresentable {
             forName: messageHandlerName
         )
         coordinator.responder.webView = nil
+        if let onPageClosed = coordinator.host.onPageClosed {
+            let responder = coordinator.responder
+            Task { onPageClosed(responder) }
+        }
         Logger.checkout.debug(LogEvents.webviewDismantled, attributes: coordinator.host.logAttributes)
     }
 
@@ -246,6 +259,7 @@ struct HostedWebView: UIViewRepresentable {
 
         func processDidTerminate(reload: (String) -> Void) {
             guard host.reloadsAfterProcessTermination else { return }
+            host.onPageClosed?(responder)
             guard !reloadedAfterTermination else {
                 if let message = loadFailureGate.reportOnce(message: "The web content process ended again before the page loaded") {
                     host.onLoadFailure?(message, nil)
