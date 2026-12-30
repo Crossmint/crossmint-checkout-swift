@@ -90,6 +90,7 @@ private func failure(_ reason: CvcRecollectionError.Reason, retriable: Bool = tr
     (#"{"event":"auth:required","data":{}}"#, .credentialsRequired),
     (#"{"event":"ui:height.changed","data":{"height":148.5}}"#, .heightChanged(148.5)),
     (#"{"event":"ui:height.changed","data":{"height":0}}"#, nil),
+    (#"{"event":"ui:height.changed","data":{"height":1e308}}"#, nil),
     (#"{"event":"cvc:complete","data":{}}"#, .completed),
     (#"{"event":"cvc:error","data":{"retriable":true,"reason":"widget-unavailable","message":"m"}}"#, failure(.widgetUnavailable)),
     (#"{"event":"cvc:error","data":{"retriable":false,"reason":"invalid-configuration","message":"m"}}"#, failure(.invalidConfiguration, retriable: false)),
