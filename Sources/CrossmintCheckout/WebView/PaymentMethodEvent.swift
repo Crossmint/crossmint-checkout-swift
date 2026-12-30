@@ -47,10 +47,10 @@ enum PaymentMethodEvent: Equatable {
             guard let handshake = BridgeDecoding.payload(HandshakePayload.self, from: message, event: name) else { return nil }
             self = .handshakeAnswered(id: handshake.requestVerificationId)
         case .heightChanged:
-            guard let height = BridgeDecoding.payload(HeightPayload.self, from: message, event: name)?.height,
-                  height > 0
+            guard let payload = BridgeDecoding.payload(HeightPayload.self, from: message, event: name),
+                  payload.isUsable
             else { return nil }
-            self = .heightChanged(height)
+            self = .heightChanged(payload.height)
         case .stateChanged:
             guard let change = BridgeDecoding.payload(ChangePayload.self, from: message, event: name) else { return nil }
             self = .stateChanged(change.state)
