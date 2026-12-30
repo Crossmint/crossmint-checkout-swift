@@ -73,11 +73,11 @@ Identity verification uses the camera, so add `NSCameraUsageDescription` to your
 
 ## Documentation
 
-- [Payment methods and appearance](docs/checkout.md#properties)
-- [Order updates](docs/checkout.md#order-updates)
-- [Identity verification](docs/checkout.md#identity-verification-kyc)
-- [Embedded offramp](docs/checkout.md#embedded-offramp)
-- [Swift API reference](https://docs.crossmint.com/sdk-reference/checkout/swift/classes/crossmintcheckoutcontroller)
+- [Choose payment methods](https://docs.crossmint.com/onramp/guides/payment-methods)
+- [Customize the appearance](https://docs.crossmint.com/sdk-reference/checkout/swift/structs/checkoutappearance)
+- [Show identity verification in your own view](https://docs.crossmint.com/sdk-reference/checkout/swift/structs/crossmintidentityverification)
+- [Add the offramp](https://docs.crossmint.com/offramp/quickstarts/swift)
+- [Swift API reference](https://docs.crossmint.com/sdk-reference/checkout/swift/structs/crossmintembeddedcheckout)
 
 ## Development
 
