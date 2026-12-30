@@ -172,6 +172,19 @@ func urlResolvesDynamicColorsForTheColorScheme(colorScheme: ColorScheme, expecte
 }
 
 @MainActor
+@Test func urlKeepsThePlusOfAFontLinkForTheQueryParserOfThePage() throws {
+    let font = try #require(URL(string: "https://fonts.googleapis.com/css2?family=Open+Sans"))
+    let checkout = CrossmintEmbeddedCheckout(
+        apiKey: "ck_staging_test",
+        appearance: CheckoutAppearance(fonts: [.cssURL(font)])
+    )
+
+    let url = try #require(URL(string: try checkout.generateCheckoutUrl()))
+
+    #expect(try searchParam("appearance", in: url)?.contains("family=Open+Sans") == true)
+}
+
+@MainActor
 @Test func identityVerificationHandlingExternalAddsQueryParam() throws {
     let checkout = CrossmintEmbeddedCheckout(
         apiKey: "ck_staging_test",
