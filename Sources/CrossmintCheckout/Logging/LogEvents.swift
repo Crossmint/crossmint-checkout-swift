@@ -55,4 +55,7 @@ enum LogEvents {
     static let paymentMethodUnavailable = "checkout.paymentMethod.unavailable"
     static let paymentMethodSubmitFinished = "checkout.paymentMethod.submit.finished"
     static let paymentMethodSubmitLate = "checkout.paymentMethod.submit.late"
+
+    static let cvcRecollectionCompleted = "checkout.cvcRecollection.completed"
+    static let cvcRecollectionError = "checkout.cvcRecollection.error"
 }

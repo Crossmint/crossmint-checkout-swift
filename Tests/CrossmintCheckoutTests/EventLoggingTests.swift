@@ -127,6 +127,28 @@ final class EventLoggingTests {
         #expect(!spy.entries.flatMap { ($0.attributes ?? [:]).values }.contains { $0.contains("cs-offramp-secret") })
     }
 
+    @Test(arguments: [
+        (#"{"event":"auth:required","data":{}}"#, LogEvents.bridgeOutbound, CheckoutLogLevel.debug, ["event": "auth:set"]),
+        (#"{"event":"cvc:complete","data":{}}"#, LogEvents.cvcRecollectionCompleted, .info, nil),
+        (
+            #"{"event":"cvc:error","data":{"retriable":true,"reason":"provider-error","message":"boom"}}"#,
+            LogEvents.cvcRecollectionError, .error, ["reason": "provider-error", "retriable": "true", "message": "boom"]
+        )
+    ] as [(String, String, CheckoutLogLevel, [String: String]?)])
+    func cvcEventsLogWithoutTheTokenOrTheKey(raw: String, event: String, level: CheckoutLogLevel, attributes: [String: String]?) async throws {
+        let form = CrossmintCvcRecollection(apiKey: "ck_staging_test", jwt: "header.buyer.signature", paymentMethodId: "pm-1")
+        let page = try form.generatePageUrl()
+        let coordinator = HostedWebView.Coordinator(host: form.hostedWebView(for: page))
+        coordinator.responder.runScript = { _ in }
+
+        coordinator.receive(raw, frameURL: page, isMainFrame: true)
+        for _ in 0..<100_000 where spy.entry(event) == nil { await Task.yield() }
+
+        #expect(spy.entry(event) == MockLoggerProvider.Entry(level: level, message: event, attributes: attributes))
+        let logged = spy.entries.flatMap { ($0.attributes ?? [:]).values }
+        #expect(!logged.contains { $0.contains("buyer") || $0.contains("ck_staging_test") })
+    }
+
     @Test func loadStartLogsHostAndPathWithoutQuery() {
         makeCoordinator().load("https://staging.crossmint.com/sdk/unstable/identity-verification?apiKey=ck_staging_secret", in: WKWebView())
 
