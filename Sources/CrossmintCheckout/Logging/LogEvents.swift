@@ -58,4 +58,8 @@ enum LogEvents {
 
     static let cvcRecollectionCompleted = "checkout.cvcRecollection.completed"
     static let cvcRecollectionError = "checkout.cvcRecollection.error"
+
+    static let protectedInputReady = "checkout.protectedInput.ready"
+    static let protectedInputCollectFinished = "checkout.protectedInput.collect.finished"
+    static let protectedInputCollectLate = "checkout.protectedInput.collect.late"
 }
