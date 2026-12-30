@@ -341,6 +341,6 @@ func aPageThatReloadsOrClosesCancelsTheSubmit(reloads: Bool) async {
     ])
 }
 
-@Test func theBuyerNeverSeesTheTechnicalFailure() {
-    #expect(CheckoutCardSubmitError.failed(message: "Invalid JWT").localizedDescription == "Something went wrong with the card. Try again.")
+@Test func aFailedSubmitShowsTheMessageOfTheForm() {
+    #expect(CheckoutCardSubmitError.failed(message: "Declined").localizedDescription == "Declined")
 }
