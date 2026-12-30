@@ -11,4 +11,5 @@ enum LogSurface: String {
     case embeddedCheckout = "embedded-checkout"
     case identityVerification = "identity-verification"
     case embeddedOfframp = "embedded-offramp"
+    case paymentMethodManagement = "payment-method-management"
 }
