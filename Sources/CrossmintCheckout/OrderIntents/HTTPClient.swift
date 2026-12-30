@@ -64,12 +64,13 @@ extension HTTPFailure {
         let message: String?
 
         private enum CodingKeys: CodingKey {
-            case code, message
+            case code, type, message
         }
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
-            code = try? container.decode(String.self, forKey: .code)
+            code = (try? container.decode(String.self, forKey: .code))
+                ?? (try? container.decode(String.self, forKey: .type))
             message = (try? container.decode(String.self, forKey: .message))
                 ?? (try? container.decode([String].self, forKey: .message))?.joined(separator: "; ")
         }

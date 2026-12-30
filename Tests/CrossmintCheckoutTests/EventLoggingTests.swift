@@ -245,4 +245,52 @@ final class EventLoggingTests {
         #expect(spy.entry(LogEvents.apiResponseDecodeError)?.level == .error)
         #expect(spy.entry(LogEvents.apiResponseDecodeError)?.attributes?["error"]?.contains("orderIntentId") == true)
     }
+
+    @Test func refusedNetworkCheckLogsItsCodeButNoSecrets() async throws {
+        let answers = LockedValue([
+            (200, #"{"status":"verification_required","next_action":{"type":"redirect","uri":"https://bank.example.com/page-secret"}}"#),
+            (422, #"{"type":"PROVIDER_VERIFICATION_FAILED","title":"alw-secret","detail":"alw-secret"}"#)
+        ])
+        let error = await networkCheckError { request in
+            let (status, body) = answers.value.removeFirst()
+            let url = try #require(request.url)
+            let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)
+            return (Data(body.utf8), try #require(response))
+        }
+
+        #expect(error == .notApproved)
+        #expect(spy.entries == [
+            .init(level: .info, message: LogEvents.cardNetworkCheckStart, attributes: ["network": "mastercard"]),
+            .init(level: .warning, message: LogEvents.cardNetworkCheckRequestFailed, attributes: [
+                "network": "mastercard", "status": "422", "code": "PROVIDER_VERIFICATION_FAILED"
+            ]),
+            .init(level: .info, message: LogEvents.cardNetworkCheckFinished, attributes: [
+                "network": "mastercard", "outcome": "notApproved"
+            ])
+        ])
+    }
+
+    @Test func failedNetworkCheckHidesTheURLInItsErrorAndLogs() async {
+        let error = await networkCheckError { request in
+            throw URLError(.timedOut, userInfo: [NSURLErrorFailingURLStringErrorKey: request.url?.absoluteString ?? ""])
+        }
+
+        #expect(error == .failed(HTTPFailure(transportError: URLError(.timedOut))))
+        #expect(!String(reflecting: error).contains("secret"))
+        #expect(spy.entries.filter { $0.message == LogEvents.cardNetworkCheckRequestFailed }.count == 4)
+        #expect(!String(reflecting: spy.entries).contains("secret"))
+    }
+
+    private func networkCheckError(transport: @escaping HTTPClient.Transport) async -> CardNetworkCheckError? {
+        let openPage = AsyncStream<Void> { _ in }
+        let check = CardNetworkCheck(
+            ticket: CardNetworkTicket(allowanceId: "alw-secret", publicApiKey: "key-secret", isProduction: false),
+            http: HTTPClient(transport: transport),
+            openPage: { _ in for await _ in openPage {} },
+            sleep: { _ in }
+        )
+        return await #expect(throws: CardNetworkCheckError.self) {
+            try await check.run(agentName: "Shopping Agent", locale: nil)
+        }
+    }
 }
