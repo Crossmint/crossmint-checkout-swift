@@ -231,4 +231,18 @@ final class EventLoggingTests {
 
         #expect(spy.entries == [.init(level: .warning, message: LogEvents.orderIntentTicketDropped, attributes: nil)])
     }
+
+    @Test func unreadableAnswerLogsAnErrorAndIsNotTransient() async throws {
+        let url = try #require(URL(string: "https://staging.crossmint.com/api/unstable/order-intents/oi-1"))
+        let response = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+        let http = HTTPClient { _ in (Data(#"{"status":"active"}"#.utf8), response) }
+        let failure = await #expect(throws: HTTPFailure.self) {
+            let _: OrderIntent = try await http.send(URLRequest(url: url))
+        }
+
+        #expect(failure?.status == 200)
+        #expect(failure?.isTransient == false)
+        #expect(spy.entry(LogEvents.apiResponseDecodeError)?.level == .error)
+        #expect(spy.entry(LogEvents.apiResponseDecodeError)?.attributes?["error"]?.contains("orderIntentId") == true)
+    }
 }

@@ -53,4 +53,5 @@ enum LogEvents {
 
     static let orderIntentRailDropped = "checkout.orderIntent.rail.dropped"
     static let orderIntentTicketDropped = "checkout.orderIntent.ticket.dropped"
+    static let apiResponseDecodeError = "checkout.api.response.decodeError"
 }
