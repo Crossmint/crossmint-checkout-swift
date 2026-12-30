@@ -151,9 +151,9 @@ func offrampUrlAsksThePageToFillOnlyWhenFilling(fill: Bool) throws {
 }
 
 @MainActor
-@Test func offrampUrlCarriesTheLocaleOnlyWhenSet() throws {
-    #expect(try searchParam("locale", in: try makeOfframp(locale: .ptPT).generatePageUrl()) == "pt-PT")
-    #expect(try searchParam("locale", in: try makeOfframp().generatePageUrl()) == nil)
+@Test(arguments: [(CheckoutLocale.ptPT, "pt-PT"), (.frCA, "fr-CA"), (nil, nil)])
+func offrampUrlCarriesTheLocaleOnlyWhenSet(locale: CheckoutLocale?, param: String?) throws {
+    #expect(try searchParam("locale", in: try makeOfframp(locale: locale).generatePageUrl()) == param)
 }
 
 @MainActor

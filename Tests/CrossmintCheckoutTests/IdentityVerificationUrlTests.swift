@@ -63,15 +63,16 @@ import Testing
 }
 
 @MainActor
-@Test func localeIncludedWhenSet() throws {
+@Test(arguments: [(CheckoutLocale.esES, "es-ES"), (.frCA, "fr-CA")])
+func localeIncludedWhenSet(locale: CheckoutLocale, param: String) throws {
     let verification = CrossmintIdentityVerification(
         apiKey: "ck_staging_test",
         credentials: IdentityVerificationCredentials(inquiryId: "inq-123"),
-        locale: .esES
+        locale: locale
     )
 
     let url = try verification.generateVerificationUrl()
-    #expect(url.contains("locale=es-ES"))
+    #expect(url.contains("locale=\(param)"))
 }
 
 @MainActor
