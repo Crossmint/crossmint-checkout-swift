@@ -40,6 +40,13 @@ struct CredentialScrubberTests {
         #expect(scrubbed == #"{"kyc":{"verificationId":"ver-1","clientSecret":"[REDACTED]","deviceSessionKey":"[REDACTED]"}}"#)
     }
 
+    @Test(arguments: ["jwt", "publicApiKey", "allowanceId"])
+    func redactsCardNetworkCredentialsInsideJson(name: String) {
+        let scrubbed = CredentialScrubber.scrub(#"{"\#(name)": "notARealSecret","orderIntentId":"oi-1"}"#)
+
+        #expect(scrubbed == #"{"\#(name)":"[REDACTED]","orderIntentId":"oi-1"}"#)
+    }
+
     @Test func redactsQueryParametersFromHostedPageUrls() {
         let url = "https://staging.crossmint.com/sdk/2024-03-05/embedded-checkout?orderId=order-1"
             + "&apiKey=\(API_KEY)&clientSecret=\(CLIENT_SECRET)"
