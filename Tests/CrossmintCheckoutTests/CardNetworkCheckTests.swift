@@ -162,19 +162,15 @@ private func jsonBody(of request: URLRequest?) throws -> NSDictionary {
 @Test(arguments: [
     (.waitingForBuyer, .approved, .approved),
     (.waitingForBuyer, .pageClosed, .closedEarly),
-    (.waitingForBuyer, .graceEnded, .waitingForBuyer),
     (.waitingForBuyer, .failed(.unsupported), .finished(.unsupported)),
     (.approved, .approved, .approved),
     (.approved, .pageClosed, .finished(nil)),
-    (.approved, .graceEnded, .approved),
     (.approved, .failed(.notApproved), .approved),
     (.closedEarly, .approved, .finished(nil)),
     (.closedEarly, .pageClosed, .closedEarly),
-    (.closedEarly, .graceEnded, .finished(.notApproved)),
     (.closedEarly, .failed(.unsupported), .finished(.unsupported)),
     (.finished(nil), .approved, .finished(nil)),
     (.finished(nil), .pageClosed, .finished(nil)),
-    (.finished(nil), .graceEnded, .finished(nil)),
     (.finished(nil), .failed(.notApproved), .finished(nil))
 ] as [(CardNetworkCheck.State, CardNetworkCheck.Event, CardNetworkCheck.State)])
 func checkFollowsTheStateTable(
@@ -256,6 +252,33 @@ private struct CardNetworkCheckTests {
         bank.advance(by: 1)
 
         #expect(await run.value == .notApproved)
+    }
+
+    @Test func lostConnectionAfterThePageClosesIsAFailure() async {
+        let bank = Bank()
+        let run = bank.run()
+        await bank.until { $0.sleeperCount == 1 && $0.pageIsOpen }
+        bank.closePage()
+        await bank.until { $0.sleeperCount == 2 }
+        bank.answerComplete(with: .noConnection)
+        for _ in 1...4 {
+            await bank.until { $0.sleeperCount == 2 }
+            bank.advance(by: 10)
+        }
+
+        #expect(await run.value == .failed(HTTPFailure(transportError: URLError(.networkConnectionLost))))
+    }
+
+    @Test func approvalCanArriveAtTheLastQuestion() async {
+        let bank = Bank()
+        let run = bank.run()
+        await bank.until { $0.sleeperCount == 1 && $0.pageIsOpen }
+        bank.closePage()
+        await bank.until { $0.sleeperCount == 2 }
+        bank.answerComplete(with: .active)
+        bank.advance(by: 10)
+
+        #expect(await run.value == nil)
     }
 
     @Test(arguments: [

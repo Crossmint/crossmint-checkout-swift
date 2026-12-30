@@ -27,9 +27,8 @@ struct CardNetworkCheck: Sendable {
             case (.waitingForBuyer, .approved): .approved
             case (.waitingForBuyer, .pageClosed): .closedEarly
             case (.approved, .pageClosed), (.closedEarly, .approved): .finished(nil)
-            case (.closedEarly, .graceEnded): .finished(.notApproved)
             case (.waitingForBuyer, .failed(let error)), (.closedEarly, .failed(let error)): .finished(error)
-            case (.waitingForBuyer, .graceEnded), (.closedEarly, .pageClosed), (.approved, _), (.finished, _): self
+            case (.closedEarly, .pageClosed), (.approved, _), (.finished, _): self
             }
         }
     }
@@ -37,7 +36,6 @@ struct CardNetworkCheck: Sendable {
     enum Event: Equatable, Sendable {
         case approved
         case pageClosed
-        case graceEnded
         case failed(CardNetworkCheckError)
     }
 
@@ -109,8 +107,8 @@ struct CardNetworkCheck: Sendable {
                 if case .finished(let error) = state { return error }
                 if state == .closedEarly {
                     group.addTask {
-                        try? await sleep(Self.graceAfterClose)
-                        return .graceEnded
+                        do { try await sleep(Self.graceAfterClose) } catch { return .failed(.cancelled) }
+                        return await pollForApproval(until: now())
                     }
                 }
             }
