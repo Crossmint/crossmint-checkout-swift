@@ -13,9 +13,9 @@ import Foundation
 public enum CheckoutCardSubmitError: Error, LocalizedError, Sendable, Equatable {
     /// The buyer must correct a value. The message is for the buyer.
     case invalid(Field, message: String)
-    /// Crossmint did not save or select the card, or the SDK could not read the answer.
+    /// The form did not confirm the card. Show the message to the buyer.
     ///
-    /// The message can contain technical text. Log it, and show `localizedDescription` to the buyer.
+    /// In rare cases, such as a lost connection, the card can be saved.
     case failed(message: String)
     /// The form is not ready, or it did not load.
     case notReady
@@ -40,8 +40,7 @@ public enum CheckoutCardSubmitError: Error, LocalizedError, Sendable, Equatable 
 
     public var errorDescription: String? {
         switch self {
-        case .invalid(_, let message): message
-        case .failed: "Something went wrong with the card. Try again."
+        case .invalid(_, let message), .failed(let message): message
         case .notReady: "The card form is not ready. Try again."
         case .timedOut: "The card form did not answer. Try again."
         case .cancelled: "The card form closed before it finished."
