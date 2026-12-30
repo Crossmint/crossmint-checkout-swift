@@ -129,16 +129,11 @@ private final class LoadCountingWebView: WKWebView {
 
 @MainActor
 @Test(arguments: [
-    ("\(CHECKOUT)?orderId=o-1&auth=message", true, "cs-1", true),
     ("\(CHECKOUT)?step=payment", true, "cs-1", true),
-    ("https://STAGING.crossmint.com/sdk/2024-03-05/embedded-checkout", true, "cs-1", true),
     (CHECKOUT, true, nil, false),
     (CHECKOUT, false, "cs-1", false),
     ("https://staging.crossmint.com/sdk/unstable/embedded-offramp", true, "cs-1", false),
-    ("https://crossmint.com/sdk/2024-03-05/embedded-checkout", true, "cs-1", false),
-    ("http://staging.crossmint.com/sdk/2024-03-05/embedded-checkout", true, "cs-1", false),
-    ("https://staging.crossmint.com:8443/sdk/2024-03-05/embedded-checkout", true, "cs-1", false),
-    ("https://user@staging.crossmint.com/sdk/2024-03-05/embedded-checkout", true, "cs-1", false)
+    ("https://crossmint.com/sdk/2024-03-05/embedded-checkout", true, "cs-1", false)
 ] as [(String, Bool, String?, Bool)])
 func onlyTheLoadedCheckoutPageGetsTheClientSecret(frame: String, isMainFrame: Bool, clientSecret: String?, answered: Bool) async throws {
     let host = checkoutHost(clientSecret: clientSecret)

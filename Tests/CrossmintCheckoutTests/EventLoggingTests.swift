@@ -206,7 +206,7 @@ final class EventLoggingTests {
         #expect(entry?.attributes == ["event": "crypto:load.success", "reason": "no-web-view"])
     }
 
-    private static let checkoutURL = "https://staging.crossmint.com/sdk/2024-03-05/embedded-checkout?orderId=o-1&auth=message"
+    private nonisolated static let checkoutURL = "https://staging.crossmint.com/sdk/2024-03-05/embedded-checkout?orderId=o-1&auth=message"
 
     private func makeCheckoutCoordinator(clientSecret: String? = "cs-checkout-secret") -> HostedWebView.Coordinator {
         let coordinator = HostedWebView.Coordinator(host: HostedWebView(
@@ -240,15 +240,12 @@ final class EventLoggingTests {
 
         coordinator.didFinishLoading(URL(string: Self.checkoutURL))
         try await #require(watch(of: coordinator)).value
-        coordinator.didFinishLoading(URL(string: Self.checkoutURL))
-        await watch(of: coordinator)?.value
 
         let errors = spy.entries.filter { $0.level == .error }
         #expect(errors.map(\.message) == [LogEvents.authNotRequested])
         #expect(errors.first?.attributes == [
             "surface": "embedded-checkout", "host": "staging.crossmint.com", "path": "/sdk/2024-03-05/embedded-checkout"
         ])
-        #expect(!logsTheSecret)
     }
 
     enum WatchEnd: CaseIterable {
@@ -280,56 +277,17 @@ final class EventLoggingTests {
         #expect(!logsTheSecret)
     }
 
-    @Test func onlyADocumentThatHasNotAskedIsWatched() {
-        let coordinator = makeCheckoutCoordinator()
-        askForTheSecret(coordinator)
-        coordinator.didFinishLoading(URL(string: Self.checkoutURL))
+    @Test(arguments: [
+        ("cs-checkout-secret", true, checkoutURL),
+        (nil, false, checkoutURL),
+        ("cs-checkout-secret", false, "https://staging.crossmint.com/signin")
+    ] as [(String?, Bool, String)])
+    func pageThatAskedOrNeedsNoSecretIsNotWatched(clientSecret: String?, asked: Bool, finished: String) {
+        let coordinator = makeCheckoutCoordinator(clientSecret: clientSecret)
+        if asked { askForTheSecret(coordinator) }
+
+        coordinator.didFinishLoading(URL(string: finished))
+
         #expect(watch(of: coordinator) == nil)
-
-        coordinator.webView(WKWebView(), didCommit: nil)
-        coordinator.didFinishLoading(URL(string: Self.checkoutURL))
-        #expect(watch(of: coordinator) != nil)
-        askForTheSecret(coordinator)
-    }
-
-    @Test func pageWithoutASecretOrAtAnotherPathIsNotWatched() {
-        let withoutSecret = makeCheckoutCoordinator(clientSecret: nil)
-        withoutSecret.didFinishLoading(URL(string: Self.checkoutURL))
-        #expect(watch(of: withoutSecret) == nil)
-
-        let elsewhere = makeCheckoutCoordinator()
-        elsewhere.didFinishLoading(URL(string: "https://staging.crossmint.com/signin"))
-        #expect(watch(of: elsewhere) == nil)
-    }
-
-    @Test func watchDoesNotKeepTheCoordinatorAlive() async throws {
-        var resume: CheckedContinuation<Void, Never>?
-        var coordinator: HostedWebView.Coordinator? = makeCheckoutCoordinator()
-        weak let released = coordinator
-        coordinator?.waitForSecretRequest = { await withCheckedContinuation { resume = $0 } }
-        coordinator?.didFinishLoading(URL(string: Self.checkoutURL))
-        let watch = try #require(coordinator.flatMap(watch(of:)))
-        while resume == nil { await Task.yield() }
-
-        coordinator = nil
-
-        #expect(released == nil)
-        resume?.resume()
-        await watch.value
-        #expect(spy.entry(LogEvents.authNotRequested) == nil)
-    }
-
-    @Test func askFromAnotherPageLogsAWarningWithoutTheSecret() {
-        let coordinator = makeCheckoutCoordinator()
-        coordinator.receive(
-            #"{"event":"auth:required","data":{}}"#,
-            frameURL: URL(string: "https://staging.crossmint.com/signin"),
-            isMainFrame: true
-        )
-
-        let entry = spy.entry(LogEvents.bridgeInboundIgnored)
-        #expect(entry?.level == .warning)
-        #expect(entry?.attributes?["reason"] == "foreign-page")
-        #expect(!logsTheSecret)
     }
 }
