@@ -24,16 +24,9 @@ public final class CrossmintPaymentMethodManagementController: ObservableObject 
         !isSubmitting && (state == .savedCard || state == .newCard(.complete))
     }
 
-    private struct PendingSubmit {
-        let requestId: String
-        let timeout: Task<Void, Never>
-        var waiters: [CheckedContinuation<Result<CheckoutCard, CheckoutCardSubmitError>, Never>]
-    }
-
     var billingAddress: CheckoutBillingAddressCollection = .collected()
     private var page: BridgeResponder?
-    private var pending: PendingSubmit?
-    private let waitForTimeout: @Sendable () async throws -> Void
+    private let request: HostedRequest<CheckoutCard, CheckoutCardSubmitError>
 
     /// Creates a controller.
     public convenience init() {
@@ -41,7 +34,7 @@ public final class CrossmintPaymentMethodManagementController: ObservableObject 
     }
 
     init(waitForTimeout: @escaping @Sendable () async throws -> Void) {
-        self.waitForTimeout = waitForTimeout
+        request = HostedRequest(waitForTimeout: waitForTimeout)
     }
 
     /// Saves the new card or selects the saved card, and returns the card.
@@ -52,29 +45,18 @@ public final class CrossmintPaymentMethodManagementController: ObservableObject 
     /// A call during a submit waits for that submit and gets the same result. If you cancel the task that calls this
     /// method, the submit continues.
     public func submit() async throws(CheckoutCardSubmitError) -> CheckoutCard {
-        let outcome = await withCheckedContinuation { waiter in
-            if pending == nil {
-                startSubmit(waiter)
-            } else {
-                pending?.waiters.append(waiter)
+        guard let page, isReady else { throw .notReady }
+        let outcome = await request.outcome { id in
+            let submit = SubmitRequest(requestId: id, billingDetails: billingAddress.submittedDetails)
+            isSubmitting = true
+            Task {
+                guard await !page.post("payment-method:submit", submit) else { return }
+                finish(id, with: .failure(.notReady))
             }
+        } onTimeout: { [weak self] id in
+            self?.finish(id, with: .failure(.timedOut))
         }
         return try outcome.get()
-    }
-
-    private func startSubmit(_ waiter: CheckedContinuation<Result<CheckoutCard, CheckoutCardSubmitError>, Never>) {
-        guard let page, isReady else { return waiter.resume(returning: .failure(.notReady)) }
-        let request = SubmitRequest(requestId: UUID().uuidString, billingDetails: billingAddress.submittedDetails)
-        let timeout = Task { [weak self, waitForTimeout] in
-            guard (try? await waitForTimeout()) != nil else { return }
-            self?.finish(request.requestId, with: .failure(.timedOut))
-        }
-        pending = PendingSubmit(requestId: request.requestId, timeout: timeout, waiters: [waiter])
-        isSubmitting = true
-        Task {
-            guard await !page.post("payment-method:submit", request) else { return }
-            finish(request.requestId, with: .failure(.notReady))
-        }
     }
 
     private var isReady: Bool {
@@ -113,20 +95,17 @@ public final class CrossmintPaymentMethodManagementController: ObservableObject 
     }
 
     func finish(_ requestId: String, with outcome: Result<CheckoutCard, CheckoutCardSubmitError>) {
-        guard let submit = pending, submit.requestId == requestId else {
+        guard request.finish(requestId, with: outcome) else {
             return Logger.checkout.warning(LogEvents.paymentMethodSubmitLate, attributes: ["outcome": outcome.logName])
         }
         Logger.checkout.info(LogEvents.paymentMethodSubmitFinished, attributes: ["outcome": outcome.logName])
-        submit.timeout.cancel()
-        pending = nil
         isSubmitting = false
-        submit.waiters.forEach { $0.resume(returning: outcome) }
     }
 
     private func reset(to newState: CheckoutCardFormState) {
         state = newState
-        if let pending {
-            finish(pending.requestId, with: .failure(.cancelled))
+        if let id = request.id {
+            finish(id, with: .failure(.cancelled))
         }
     }
 }
