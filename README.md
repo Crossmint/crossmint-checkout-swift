@@ -341,6 +341,46 @@ billingAddress: .omitted
 | `locale` | `CheckoutLocale?` | No | UI language of the form |
 | `consoleLogLevel` | `CheckoutLogLevel` | No | Minimum level of SDK messages written to the system console. Defaults to `.error` |
 
+## Ask for the Security Code Again
+
+`CrossmintCvcRecollection` shows a form that asks for the security code (CVC) of a saved card again. Crossmint keeps the security code for a limited time. Show the form when a payment with the card needs the code again. To find out when, see [Ask for the CVC Again](https://docs.crossmint.com/agents/payment-methods/cards/recollect-cvc).
+
+The form has its own button. Crossmint collects the security code, so it never reaches your app.
+
+```swift
+struct SecurityCodeView: View {
+    let jwt: String
+    let card: CheckoutCard
+    let onUpdate: () -> Void
+    @State private var message: String?
+
+    var body: some View {
+        Text("The security code of this card expired. Enter it again to continue.")
+        CrossmintCvcRecollection(apiKey: "ck_production_...", jwt: jwt, paymentMethodId: card.id)
+            .onComplete(onUpdate)
+            .onError { error in
+                print("Security code error: \(error.message)")
+                message = "We could not update the security code."
+            }
+        if let message { Text(message) }
+    }
+}
+```
+
+After an error with the reason `.providerError` or `.verificationRefused`, the form stays on screen and the buyer can try again. After any other error, the form can be gone. Give the view a new `id(_:)` to load the form again. When `retriable` is `false`, correct the cause first.
+
+The API key needs the `payment-methods.read` and `payment-methods.update` scopes.
+
+### CrossmintCvcRecollection Properties
+
+| Property | Type | Required | Description |
+|---|---|---|---|
+| `apiKey` | `String` | Yes | Your client-side API key (`ck_...`) |
+| `jwt` | `String` | Yes | The token of the buyer. A new token reloads the form |
+| `paymentMethodId` | `String` | Yes | The `id` of the saved card |
+| `appearance` | `CheckoutAppearance?` | No | UI customization, as in checkout |
+| `consoleLogLevel` | `CheckoutLogLevel` | No | Minimum level of SDK messages written to the system console. Defaults to `.error` |
+
 ## Example App
 
 See a full working example at [crossmint-swift-checkout-demo](https://github.com/Crossmint/crossmint-swift-checkout-demo).
