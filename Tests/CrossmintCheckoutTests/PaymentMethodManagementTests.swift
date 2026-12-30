@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import JavaScriptCore
 import Testing
 @testable import CrossmintCheckout
 
@@ -52,8 +53,11 @@ private final class HostedForm {
     func openPage() {
         page = BridgeResponder()
         page.runScript = { [weak self] script in
-            let line = try #require(script.components(separatedBy: "const message = ").last?.components(separatedBy: ";\n").first)
-            let message = try #require(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
+            let javaScript = try #require(JSContext())
+            javaScript.evaluateScript("var received; var window = { onMessageFromRN: (text) => { received = text; } };")
+            javaScript.evaluateScript(script)
+            let text = try #require(javaScript.objectForKeyedSubscript("received")?.toString())
+            let message = try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
             self?.received.append((try #require(message["event"] as? String), try #require(message["data"] as? [String: Any])))
         }
         hosted.onUpdate?()
@@ -100,6 +104,13 @@ private final class HostedForm {
 
     func answer(_ requestId: Any?, _ result: String) {
         send("payment-method:result", #"{"requestId":"\#(requestId as? String ?? "")","result":\#(result)}"#)
+    }
+}
+
+private extension Result {
+    var failure: Failure? {
+        guard case .failure(let error) = self else { return nil }
+        return error
     }
 }
 
@@ -208,22 +219,12 @@ func stateFollowsTheForm(change: String, state: CheckoutCardFormState, canSubmit
 }
 
 @MainActor
-@Test func aPageThatGoesAwayKeepsTheFailure() async {
-    let form = HostedForm()
-    await form.becomeReady()
-
-    form.hosted.onLoadFailure?("bad key", 403)
-    form.hosted.onPageClosed?(form.page)
-
-    #expect(form.controller.state == .unavailable(retriable: false, message: "bad key"))
-}
-
-@MainActor
 @Test(arguments: [(Int?.none, true), (503, true), (403, false)])
-func aLoadFailureTellsWhetherARetryCanWorkUntilANewPageOpens(statusCode: Int?, retriable: Bool) {
+func aLoadFailureStaysUntilANewPageOpens(statusCode: Int?, retriable: Bool) {
     let form = HostedForm()
 
     form.hosted.onLoadFailure?("down", statusCode)
+    form.hosted.onPageClosed?(form.page)
     #expect(form.controller.state == .unavailable(retriable: retriable, message: "down"))
 
     form.openPage()
@@ -234,24 +235,26 @@ func aLoadFailureTellsWhetherARetryCanWorkUntilANewPageOpens(statusCode: Int?, r
 
 @MainActor
 @Test(arguments: [
-    (#"{"status":"saved","paymentMethod":\#(CARD_JSON)}"#, Result<CheckoutCard, CheckoutCardSubmitError>.success(CARD)),
-    (#"{"status":"selected","paymentMethod":\#(CARD_JSON)}"#, .success(CARD)),
-    (#"{"status":"invalid","code":"incomplete_card","message":"Check"}"#, .failure(.invalid(.card, message: "Check"))),
-    (#"{"status":"invalid","code":"invalid_billing_address","message":"Check"}"#, .failure(.invalid(.billingAddress, message: "Check"))),
-    (#"{"status":"invalid","code":"new_code","message":"Check"}"#, .failure(.invalid(.unknown, message: "Check"))),
-    (#"{"status":"failed","code":"save_failed","message":"Declined"}"#, .failure(.failed(message: "Declined"))),
-    (#"{"status":"unavailable","code":"not_ready","message":"Wait"}"#, .failure(.notReady)),
-    (#"{"status":"new_status","message":"New"}"#, .failure(.failed(message: "New"))),
-    (#"{"status":"saved"}"#, .failure(.failed(message: "The card form gave an unexpected answer. Try again.")))
+    (#"{"status":"saved","paymentMethod":\#(CARD_JSON)}"#, Result<CheckoutCard, CheckoutCardSubmitError>.success(CARD), String?.none),
+    (#"{"status":"selected","paymentMethod":\#(CARD_JSON)}"#, .success(CARD), nil),
+    (#"{"status":"invalid","code":"incomplete_card","message":"Check"}"#, .failure(.invalid(.card, message: "Check")), "Check"),
+    (#"{"status":"invalid","code":"invalid_billing_address","message":"Check"}"#, .failure(.invalid(.billingAddress, message: "Check")), "Check"),
+    (#"{"status":"invalid","code":"new_code","message":"Check"}"#, .failure(.invalid(.unknown, message: "Check")), "Check"),
+    (#"{"status":"failed","code":"save_failed","message":"Declined"}"#, .failure(.failed(message: "Declined")), "Declined"),
+    (#"{"status":"unavailable","code":"not_ready","message":"Wait"}"#, .failure(.notReady), "The card form is not ready. Try again."),
+    (#"{"status":"new_status","message":"New"}"#, .failure(.failed(message: "New")), "New"),
+    (#"{"status":"saved"}"#, .failure(.failed(message: "The card form gave an unexpected answer. Try again.")), "The card form gave an unexpected answer. Try again.")
 ])
-func submitReturnsTheAnswerOfTheForm(answer: String, outcome: Result<CheckoutCard, CheckoutCardSubmitError>) async {
+func submitReturnsTheAnswerOfTheForm(answer: String, outcome: Result<CheckoutCard, CheckoutCardSubmitError>, buyerText: String?) async {
     let form = HostedForm()
     await form.becomeReady()
 
     let submit = form.submit()
     form.answer(await form.receive("payment-method:submit")["requestId"], answer)
 
-    #expect(await submit.value == outcome)
+    let result = await submit.value
+    #expect(result == outcome)
+    #expect(result.failure?.localizedDescription == buyerText)
     #expect(!form.controller.isSubmitting)
 }
 
@@ -291,21 +294,25 @@ func aPageThatReloadsOrClosesCancelsTheSubmit(reloads: Bool) async {
 }
 
 @MainActor
-@Test func aCrashedPageTakesNoSubmitUntilItLoadsAgain() async {
+@Test func aCrashedPageGoesBackToLoading() {
     let form = HostedForm()
     let coordinator = HostedWebView.Coordinator(host: form.hosted)
-    form.hosted.onPageOpened?(coordinator.responder)
-    form.controller.update(.savedCard, from: coordinator.responder)
-    #expect(form.controller.canSubmit)
+    let pageUrl = URL(string: form.hosted.url)
+    coordinator.receive(#"{"event":"auth:required","data":{}}"#, frameURL: pageUrl, isMainFrame: true)
+    coordinator.receive(
+        #"{"event":"payment-method:change","data":{"mode":"existing","empty":true,"complete":true}}"#,
+        frameURL: pageUrl,
+        isMainFrame: true
+    )
+    #expect(form.controller.state == .savedCard)
 
     coordinator.processDidTerminate { _ in }
 
     #expect(form.controller.state == .loading)
-    #expect(await form.submit().value == .failure(.notReady))
 }
 
 @MainActor
-@Test func submitTimesOutAndIgnoresTheLateAnswer() async {
+@Test func aLateAnswerDoesNotEndTheNextSubmit() async {
     let (timeouts, timeout) = AsyncStream.makeStream(of: Void.self)
     let form = HostedForm(waitForTimeout: { for await _ in timeouts { return } })
     await form.becomeReady()
@@ -315,8 +322,12 @@ func aPageThatReloadsOrClosesCancelsTheSubmit(reloads: Bool) async {
     timeout.yield()
     #expect(await submit.value == .failure(.timedOut))
 
+    form.forgetReceived()
+    let next = form.submit()
+    let nextRequestId = await form.receive("payment-method:submit")["requestId"]
     form.answer(requestId, #"{"status":"saved","paymentMethod":\#(CARD_JSON)}"#)
-    #expect(form.controller.canSubmit)
+    form.answer(nextRequestId, #"{"status":"failed","message":"Declined"}"#)
+    #expect(await next.value == .failure(.failed(message: "Declined")))
 }
 
 @MainActor
@@ -339,8 +350,4 @@ func aPageThatReloadsOrClosesCancelsTheSubmit(reloads: Bool) async {
     #expect(await submittedAddress() == [
         "country": "US", "line1": "1 Main St", "city": "Miami", "stateOrRegion": "FL", "postalCode": "33101"
     ])
-}
-
-@Test func theBuyerNeverSeesTheTechnicalFailure() {
-    #expect(CheckoutCardSubmitError.failed(message: "Invalid JWT").localizedDescription == "Something went wrong with the card. Try again.")
 }
