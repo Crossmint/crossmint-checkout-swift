@@ -84,6 +84,10 @@ private final class HostedForm {
         return [:]
     }
 
+    func forgetReceived() {
+        received = []
+    }
+
     func submit() -> Submit {
         Task { [controller] in
             do throws(CheckoutCardSubmitError) {
@@ -322,14 +326,12 @@ func aPageThatReloadsOrClosesCancelsTheSubmit(reloads: Bool) async {
     await form.becomeReady()
 
     func submittedAddress() async -> [String: String]? {
+        form.forgetReceived()
         let submit = form.submit()
-        while !form.controller.isSubmitting { await Task.yield() }
-        let count = form.received.count
-        while form.received.count == count { await Task.yield() }
-        let request = form.received.last?.data
-        form.answer(request?["requestId"], #"{"status":"failed","message":""}"#)
+        let request = await form.receive("payment-method:submit")
+        form.answer(request["requestId"], #"{"status":"failed","message":""}"#)
         _ = await submit.value
-        return (request?["billingDetails"] as? [String: Any])?["address"] as? [String: String]
+        return (request["billingDetails"] as? [String: Any])?["address"] as? [String: String]
     }
 
     #expect(await submittedAddress() == [:])
