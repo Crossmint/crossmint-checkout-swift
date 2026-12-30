@@ -52,7 +52,7 @@ import UIKit
 }
 
 @MainActor
-@Test func urlContainsOrderIdAndClientSecret() throws {
+@Test func urlAsksForTheClientSecretByMessageAndLeavesItOut() throws {
     let checkout = CrossmintEmbeddedCheckout(
         apiKey: "ck_staging_test",
         orderId: "abc-123",
@@ -61,7 +61,20 @@ import UIKit
 
     let url = try checkout.generateCheckoutUrl()
     #expect(url.contains("orderId=abc-123"))
-    #expect(url.contains("clientSecret=secret-456"))
+    #expect(url.contains("auth=message"))
+    #expect(!url.contains("clientSecret"))
+    #expect(!url.contains("secret-456"))
+}
+
+@MainActor
+@Test(arguments: [nil, ""])
+func urlWithoutAClientSecretDoesNotAskForItByMessage(clientSecret: String?) throws {
+    let checkout = CrossmintEmbeddedCheckout(apiKey: "ck_staging_test", orderId: "abc-123", clientSecret: clientSecret)
+
+    let names = URLComponents(string: try checkout.generateCheckoutUrl())?.queryItems?.map(\.name) ?? []
+    #expect(names.contains("orderId"))
+    #expect(!names.contains("auth"))
+    #expect(!names.contains("clientSecret"))
 }
 
 @MainActor

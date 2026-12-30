@@ -105,3 +105,69 @@ func cameraPromptedForOtherHosts(host: String) {
     #expect(offramp.mediaCaptureDecision(for: .camera, originProtocol: "https", originHost: "crossmint.com") == .prompt)
     #expect(offramp.mediaCaptureDecision(for: .camera, originProtocol: "https", originHost: "evil.example.com") == .prompt)
 }
+
+private let CHECKOUT = "https://staging.crossmint.com/sdk/2024-03-05/embedded-checkout"
+private let AUTH_REQUIRED = #"{"event":"auth:required","data":{}}"#
+
+@MainActor
+private func checkoutHost(clientSecret: String?) -> HostedWebView {
+    HostedWebView(
+        url: "\(CHECKOUT)?orderId=o-1&auth=message",
+        navigationPolicy: .crossmintMainFrame(resolvedHost: "staging.crossmint.com"),
+        clientSecret: clientSecret
+    )
+}
+
+private final class LoadCountingWebView: WKWebView {
+    private(set) var loads = 0
+
+    override func load(_ request: URLRequest) -> WKNavigation? {
+        loads += 1
+        return nil
+    }
+}
+
+@MainActor
+@Test(arguments: [
+    ("\(CHECKOUT)?orderId=o-1&auth=message", true, "cs-1", true),
+    ("\(CHECKOUT)?step=payment", true, "cs-1", true),
+    ("https://STAGING.crossmint.com/sdk/2024-03-05/embedded-checkout", true, "cs-1", true),
+    (CHECKOUT, true, nil, false),
+    (CHECKOUT, false, "cs-1", false),
+    ("https://staging.crossmint.com/sdk/unstable/embedded-offramp", true, "cs-1", false),
+    ("https://crossmint.com/sdk/2024-03-05/embedded-checkout", true, "cs-1", false),
+    ("http://staging.crossmint.com/sdk/2024-03-05/embedded-checkout", true, "cs-1", false),
+    ("https://staging.crossmint.com:8443/sdk/2024-03-05/embedded-checkout", true, "cs-1", false),
+    ("https://user@staging.crossmint.com/sdk/2024-03-05/embedded-checkout", true, "cs-1", false)
+] as [(String, Bool, String?, Bool)])
+func onlyTheLoadedCheckoutPageGetsTheClientSecret(frame: String, isMainFrame: Bool, clientSecret: String?, answered: Bool) async throws {
+    let host = checkoutHost(clientSecret: clientSecret)
+    let coordinator = HostedWebView.Coordinator(host: host)
+    coordinator.load(host.url, in: LoadCountingWebView())
+    let page = WKWebView()
+    coordinator.responder.webView = page
+    _ = try await page.evaluateJavaScript("window.received = []; window.onMessageFromRN = (message) => window.received.push(message); true")
+
+    coordinator.receive(AUTH_REQUIRED, frameURL: URL(string: frame), isMainFrame: isMainFrame)
+    coordinator.receive(AUTH_REQUIRED, frameURL: URL(string: frame), isMainFrame: isMainFrame)
+
+    let received = try await page.evaluateJavaScript("window.received") as? [String]
+    let reply = #"{"data":{"clientSecret":"cs-1"},"event":"auth:set"}"#
+    #expect(received == (answered ? [reply, reply] : []))
+}
+
+@MainActor
+@Test func aChangedClientSecretLoadsTheSameURLAgain() {
+    let webView = LoadCountingWebView()
+    let coordinator = HostedWebView.Coordinator(host: checkoutHost(clientSecret: "cs-1"))
+    coordinator.load(coordinator.host.url, in: webView)
+
+    coordinator.update(to: checkoutHost(clientSecret: "cs-1"), in: webView)
+    #expect(webView.loads == 1)
+
+    coordinator.update(to: checkoutHost(clientSecret: "cs-2"), in: webView)
+    #expect(webView.loads == 2)
+
+    coordinator.update(to: checkoutHost(clientSecret: "cs-2"), in: webView)
+    #expect(webView.loads == 2)
+}
