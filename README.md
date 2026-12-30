@@ -204,6 +204,7 @@ Checkout does not wait for a signal from your component. It polls the order unti
 |---|---|---|---|
 | `apiKey` | `String` | Yes | Your client-side API key (`ck_...`) |
 | `credentials` | `IdentityVerificationCredentials` | Yes | From the controller or your backend's order response |
+| `appearance` | `CheckoutAppearance?` | No | UI customization, as in checkout |
 | `locale` | `CheckoutLocale?` | No | UI language of the verification flow |
 | `consoleLogLevel` | `CheckoutLogLevel` | No | Minimum level of SDK messages written to the system console. Diagnostics also go to Crossmint at every level. Defaults to `.error` |
 
