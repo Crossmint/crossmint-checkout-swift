@@ -256,6 +256,31 @@ func collectSendsTheCredentialsAndTheExpiryOnlyWhenSet(expiresAt: Date?, sent: S
 }
 
 @MainActor
+@Test func aFieldThatStillLoadsGetsTheNewestToken() async throws {
+    let field = try HostedField()
+    field.becomeReady()
+
+    let collect = field.collect()
+    let first = await field.receive("protected-input:collect")
+    try field.update(jwt: "header.renewed.signature")
+    field.answer(first["requestId"], FIELD_LOADING)
+    let second = await field.receive("protected-input:collect", count: 2)
+    field.answer(second["requestId"], COLLECTED)
+
+    #expect(await collect.value == .success("input-1"))
+    #expect(second["jwt"] as? String == "header.renewed.signature")
+}
+
+@MainActor
+@Test func aHeightThatNoScreenCanShowDoesNotMakeTheFieldReady() throws {
+    let field = try HostedField()
+
+    field.send("ui:height.changed", #"{"height":1e308}"#)
+
+    #expect(!field.controller.isReady)
+}
+
+@MainActor
 @Test func aSecondCollectSharesTheAnswerOfTheFirst() async throws {
     let field = try HostedField()
     field.becomeReady()

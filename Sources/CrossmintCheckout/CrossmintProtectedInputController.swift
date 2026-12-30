@@ -21,7 +21,7 @@ public final class CrossmintProtectedInputController: ObservableObject {
 
     private struct CollectRequest: Encodable {
         let requestId: String
-        let jwt: String
+        var jwt: String
         let apiKey: String
         let expiresAt: String?
     }
@@ -79,7 +79,8 @@ public final class CrossmintProtectedInputController: ObservableObject {
     func collectAgain(_ requestId: String) {
         Task {
             try? await waitForRetry()
-            guard let page, let sent, request.id == requestId else { return }
+            guard let page, var sent, request.id == requestId else { return }
+            sent.jwt = jwt
             send(sent, to: page)
         }
     }
