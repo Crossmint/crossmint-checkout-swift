@@ -69,7 +69,7 @@ private func makeResponder() -> (BridgeResponder, () -> [String]) {
         return success("0xold")
     }
     while resumeOld == nil { await Task.yield() }
-    responder.forgetPendingRequests()
+    responder.forgetDocument()
     await responder.answer(SEND) { success("0xnew") }?.value
     resumeOld?.resume()
     await old?.value

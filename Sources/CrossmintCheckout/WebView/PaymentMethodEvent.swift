@@ -22,10 +22,6 @@ enum PaymentMethodEvent: Equatable {
         case submitAnswered = "payment-method:result"
     }
 
-    private struct HeightPayload: Decodable {
-        let height: CGFloat
-    }
-
     private struct ChangePayload: Decodable {
         let mode: String
         let empty: Bool
