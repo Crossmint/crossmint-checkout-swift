@@ -134,7 +134,7 @@ public struct CrossmintEmbeddedCheckout: View {
         }
         self.apiKey = apiKey
         self.orderId = orderId
-        self.clientSecret = clientSecret
+        self.clientSecret = clientSecret?.isEmpty == true ? nil : clientSecret
         self.lineItems = lineItems
         self.payment = payment
         self.recipient = recipient
@@ -165,6 +165,7 @@ public struct CrossmintEmbeddedCheckout: View {
                 HostedWebView(
                     url: url,
                     navigationPolicy: .crossmintMainFrame(resolvedHost: URL(string: url)?.host ?? ""),
+                    clientSecret: clientSecret,
                     logAttributes: logAttributes,
                     onMessage: handle
                 )
@@ -249,8 +250,8 @@ public struct CrossmintEmbeddedCheckout: View {
         if let orderId {
             queryItems.append(URLQueryItem(name: "orderId", value: orderId))
         }
-        if let clientSecret {
-            queryItems.append(URLQueryItem(name: "clientSecret", value: clientSecret))
+        if clientSecret != nil {
+            queryItems.append(URLQueryItem(name: "auth", value: "message"))
         }
         if let payment {
             queryItems.append(URLQueryItem(name: "payment", value: try payment.toJSON()))

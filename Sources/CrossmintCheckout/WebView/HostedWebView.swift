@@ -11,6 +11,7 @@ import WebKit
 struct HostedWebView: UIViewRepresentable {
     let url: String
     let navigationPolicy: NavigationPolicy
+    var clientSecret: String?
     var allowsMediaCapture = false
     var isScrollEnabled = false
     var injectsViewportScript = true
@@ -77,10 +78,7 @@ struct HostedWebView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {
-        context.coordinator.host = self
-        if context.coordinator.loadedURL != url {
-            context.coordinator.load(url, in: uiView)
-        }
+        context.coordinator.update(to: self, in: uiView)
     }
 
     func mediaCaptureDecision(for type: WKMediaCaptureType, originProtocol: String, originHost: String) -> WKPermissionDecision {
@@ -99,14 +97,30 @@ struct HostedWebView: UIViewRepresentable {
             forName: messageHandlerName
         )
         coordinator.responder.webView = nil
+        coordinator.secretRequest = .pending
         Logger.checkout.debug(LogEvents.webviewDismantled, attributes: coordinator.host.logAttributes)
+    }
+
+    enum SecretRequest {
+        case pending
+        case watched(Task<Void, Never>)
+        case received
     }
 
     @MainActor
     final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
         var host: HostedWebView
         let responder = BridgeResponder()
-        private(set) var loadedURL: String?
+        private var loadedURL: String?
+        private var loadedClientSecret: String?
+        fileprivate(set) var secretRequest = SecretRequest.pending {
+            didSet {
+                if case .watched(let watch) = oldValue { watch.cancel() }
+            }
+        }
+        var waitForSecretRequest: @MainActor () async throws -> Void = {
+            try await Task.sleep(nanoseconds: 10_000_000_000)
+        }
         private var loadFailureGate = LoadFailureGate()
         private var loadStartedAt: Date?
         private var reloadedAfterTermination = false
@@ -115,8 +129,17 @@ struct HostedWebView: UIViewRepresentable {
             self.host = host
         }
 
+        func update(to host: HostedWebView, in webView: WKWebView) {
+            self.host = host
+            if loadedURL != host.url || loadedClientSecret != host.clientSecret {
+                load(host.url, in: webView)
+            }
+        }
+
         func load(_ url: String, in webView: WKWebView) {
             loadedURL = url
+            loadedClientSecret = host.clientSecret
+            secretRequest = .pending
             loadFailureGate = LoadFailureGate()
             guard let url = URL(string: url) else {
                 Logger.checkout.error(LogEvents.webviewUrlInvalid, attributes: host.logAttributes)
@@ -145,7 +168,35 @@ struct HostedWebView: UIViewRepresentable {
                 return
             }
             Logger.checkout.debug(LogEvents.bridgeInbound, attributes: attributes(["event": event]))
+            if event == "auth:required", let clientSecret = host.clientSecret {
+                answerSecretRequest(from: frameURL, with: clientSecret)
+                return
+            }
             host.onMessage(body, responder)
+        }
+
+        private func answerSecretRequest(from frameURL: URL?, with clientSecret: String) {
+            guard isLoadedPage(frameURL) else {
+                Logger.checkout.warning(LogEvents.bridgeInboundIgnored, attributes: attributes(["reason": "foreign-page"]))
+                return
+            }
+            secretRequest = .received
+            responder.send(BridgeReply(event: "auth:set", error: nil, clientSecret: clientSecret))
+        }
+
+        private func watchForSecretRequest(from url: URL?) {
+            guard host.clientSecret != nil, isLoadedPage(url), case .pending = secretRequest else { return }
+            let wait = waitForSecretRequest
+            secretRequest = .watched(Task { [weak self] in
+                do { try await wait() } catch { return }
+                guard !Task.isCancelled, let self else { return }
+                Logger.checkout.error(LogEvents.authNotRequested, attributes: attributes(for: url))
+            })
+        }
+
+        private func isLoadedPage(_ url: URL?) -> Bool {
+            guard let url, let page = loadedURL.flatMap(URL.init(string:)) else { return false }
+            return NavigationPolicy.isSameLocation(url, page)
         }
 
         func webView(
@@ -214,6 +265,7 @@ struct HostedWebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
             Logger.checkout.debug(LogEvents.webviewNavigationCommit, attributes: attributes(for: webView.url))
             responder.forgetPendingRequests()
+            secretRequest = .pending
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -229,6 +281,7 @@ struct HostedWebView: UIViewRepresentable {
                 self.loadStartedAt = nil
             }
             Logger.checkout.info(LogEvents.webviewLoadSuccess, attributes: attributes)
+            watchForSecretRequest(from: url)
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
