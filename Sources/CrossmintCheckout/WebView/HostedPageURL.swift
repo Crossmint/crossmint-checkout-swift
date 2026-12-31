@@ -24,6 +24,7 @@ enum HostedPageURL {
         guard let url = components.url?.absoluteString else {
             throw CheckoutError.invalidConfiguration("Failed to construct URL")
         }
-        return url
+        // The page reads the query with URLSearchParams, which turns a literal + into a space.
+        return url.replacingOccurrences(of: "+", with: "%2B")
     }
 }

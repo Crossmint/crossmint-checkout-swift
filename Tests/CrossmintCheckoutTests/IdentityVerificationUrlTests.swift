@@ -6,7 +6,9 @@
 //
 
 import Foundation
+import SwiftUI
 import Testing
+import UIKit
 @testable import CrossmintCheckout
 
 @MainActor
@@ -84,6 +86,51 @@ func localeIncludedWhenSet(locale: CheckoutLocale, param: String) throws {
 
     let url = try verification.generateVerificationUrl()
     #expect(!url.contains("locale="))
+}
+
+@MainActor
+@Test func verificationUrlOmitsAppearanceByDefault() throws {
+    let verification = CrossmintIdentityVerification(
+        apiKey: "ck_staging_test",
+        credentials: IdentityVerificationCredentials(inquiryId: "inq-123")
+    )
+
+    let url = try verification.generateVerificationUrl()
+    #expect(!url.contains("appearance="))
+}
+
+@MainActor
+@Test(arguments: [(ColorScheme.light, "#000000"), (.dark, "#FFFFFF")])
+func verificationUrlResolvesDynamicColorsForTheColorScheme(colorScheme: ColorScheme, expected: String) throws {
+    let dynamic = UIColor { $0.userInterfaceStyle == .dark ? .white : .black }
+    let verification = CrossmintIdentityVerification(
+        apiKey: "ck_staging_test",
+        credentials: IdentityVerificationCredentials(inquiryId: "inq-123"),
+        appearance: CheckoutAppearance(
+            variables: CheckoutAppearanceVariables(
+                colors: CheckoutVariablesColorStyle(backgroundPrimary: .uiColor(dynamic))
+            )
+        )
+    )
+
+    let url = try verification.generateVerificationUrl(colorScheme: colorScheme)
+    let appearance = URLComponents(string: url)?.queryItems?.first { $0.name == "appearance" }?.value
+
+    #expect(appearance == "{\"variables\":{\"colors\":{\"backgroundPrimary\":\"\(expected)\"}}}")
+}
+
+@MainActor
+@Test func verificationUrlKeepsThePlusOfAFontLinkForTheQueryParserOfThePage() throws {
+    let font = try #require(URL(string: "https://fonts.googleapis.com/css2?family=Open+Sans"))
+    let verification = CrossmintIdentityVerification(
+        apiKey: "ck_staging_test",
+        credentials: IdentityVerificationCredentials(inquiryId: "inq-123"),
+        appearance: CheckoutAppearance(fonts: [.cssURL(font)])
+    )
+
+    let url = try #require(URL(string: try verification.generateVerificationUrl()))
+
+    #expect(try searchParam("appearance", in: url)?.contains("family=Open+Sans") == true)
 }
 
 @MainActor

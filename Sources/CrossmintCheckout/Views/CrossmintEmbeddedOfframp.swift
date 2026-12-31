@@ -249,8 +249,7 @@ public struct CrossmintEmbeddedOfframp: View {
             path: "/sdk/unstable/embedded-offramp",
             queryItems: queryItems
         )
-        // The page reads the query with URLSearchParams, which turns a literal + into a space.
-        guard let pageUrl = URL(string: url.replacingOccurrences(of: "+", with: "%2B")) else {
+        guard let pageUrl = URL(string: url) else {
             throw CheckoutError.invalidConfiguration("Failed to construct URL")
         }
         return pageUrl

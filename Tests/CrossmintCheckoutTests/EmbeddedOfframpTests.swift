@@ -67,7 +67,7 @@ private func makeOfframp(
 }
 
 // Reads a query parameter the way the page does, with URLSearchParams.
-private func searchParam(_ name: String, in url: URL) throws -> String? {
+func searchParam(_ name: String, in url: URL) throws -> String? {
     let items = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQueryItems)
     return items.first { $0.name == name }?.value?.replacingOccurrences(of: "+", with: " ").removingPercentEncoding
 }
