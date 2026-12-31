@@ -52,4 +52,9 @@ enum LogEvents {
     static let offrampCompleted = "checkout.offramp.completed"
     static let offrampCancelled = "checkout.offramp.cancelled"
     static let offrampError = "checkout.offramp.error"
+
+    static let paymentMethodReady = "checkout.paymentMethod.ready"
+    static let paymentMethodUnavailable = "checkout.paymentMethod.unavailable"
+    static let paymentMethodSubmitFinished = "checkout.paymentMethod.submit.finished"
+    static let paymentMethodSubmitLate = "checkout.paymentMethod.submit.late"
 }
