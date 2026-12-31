@@ -244,14 +244,10 @@ public struct CrossmintEmbeddedOfframp: View {
             queryItems.append(URLQueryItem(name: "canSignMessage", value: "true"))
         }
 
-        let url = try HostedPageURL.build(
+        return try HostedPageURL.buildPage(
             host: environment.crossmintHost,
             path: "/sdk/unstable/embedded-offramp",
             queryItems: queryItems
         )
-        guard let pageUrl = URL(string: url) else {
-            throw CheckoutError.invalidConfiguration("Failed to construct URL")
-        }
-        return pageUrl
     }
 }

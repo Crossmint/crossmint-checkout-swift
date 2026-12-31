@@ -27,4 +27,12 @@ enum HostedPageURL {
         // The page reads the query with URLSearchParams, which turns a literal + into a space.
         return url.replacingOccurrences(of: "+", with: "%2B")
     }
+
+    static func buildPage(host: String, path: String, queryItems: [URLQueryItem]) throws -> URL {
+        let url = try build(host: host, path: path, queryItems: queryItems)
+        guard let pageUrl = URL(string: url) else {
+            throw CheckoutError.invalidConfiguration("Failed to construct URL")
+        }
+        return pageUrl
+    }
 }
