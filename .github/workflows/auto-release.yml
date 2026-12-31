@@ -14,11 +14,13 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: write
 
     steps:
     - uses: actions/checkout@v4
       with:
-        ref: main
+        ref: ${{ github.event.pull_request.merge_commit_sha }}
+        persist-credentials: false
 
     - name: Extract version from PR title
       id: extract_version
@@ -42,21 +44,29 @@ jobs:
         fi
         echo "Version verified against $VERSION"
 
-    - name: Create and push tag
-      run: |
-        VERSION="${{ steps.extract_version.outputs.version }}"
-        git config user.name "github-actions[bot]"
-        git config user.email "github-actions[bot]@users.noreply.github.com"
-        git tag "$VERSION"
-        git push origin "$VERSION"
-        echo "Created and pushed tag: $VERSION"
-
-    - name: Create GitHub Release
+    # The release is a draft on the merge commit. Publishing it creates the tag,
+    # so a person decides when a version goes out.
+    - name: Create draft release
       env:
+        VERSION: ${{ steps.extract_version.outputs.version }}
+        MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
-        VERSION="${{ steps.extract_version.outputs.version }}"
-        gh release create "$VERSION" \
+        EXISTING=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+          --jq ".[] | select(.tag_name == \"$VERSION\") | .html_url" | head -n 1)
+        if [ -n "$EXISTING" ]; then
+          echo "Release $VERSION already exists at $EXISTING, skipping"
+          exit 0
+        fi
+        if git ls-remote --exit-code --tags origin "refs/tags/$VERSION" > /dev/null; then
+          echo "Error: Tag $VERSION already exists without a release"
+          exit 1
+        fi
+        URL=$(gh release create "$VERSION" \
+          --draft \
+          --target "$MERGE_SHA" \
           --title "Release $VERSION" \
-          --generate-notes
-        echo "Created GitHub release: $VERSION"
+          --generate-notes)
+        gh pr comment "$PR_NUMBER" --body "Draft release ready to publish: $URL"
+        echo "Created draft release: $URL"
