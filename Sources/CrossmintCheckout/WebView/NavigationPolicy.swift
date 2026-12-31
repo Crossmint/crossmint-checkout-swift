@@ -61,9 +61,12 @@ enum NavigationPolicy {
     }
 
     private static func isPage(_ url: URL, _ page: URL) -> Bool {
+        isSameLocation(url, page) && keepsQueryItems(of: page, in: url)
+    }
+
+    static func isSameLocation(_ url: URL, _ page: URL) -> Bool {
         url.scheme?.lowercased() == "https" && url.host?.lowercased() == page.host?.lowercased()
             && url.port == page.port && url.user == nil && url.password == nil && url.path == page.path
-            && keepsQueryItems(of: page, in: url)
     }
 
     private static func keepsQueryItems(of page: URL, in url: URL) -> Bool {
