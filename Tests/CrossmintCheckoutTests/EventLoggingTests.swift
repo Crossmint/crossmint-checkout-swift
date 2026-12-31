@@ -227,4 +227,89 @@ final class EventLoggingTests {
         #expect(entry?.level == .warning)
         #expect(entry?.attributes == ["event": "crypto:load.success", "reason": "no-web-view"])
     }
+
+    private nonisolated static let checkoutURL = "https://staging.crossmint.com/sdk/2024-03-05/embedded-checkout?orderId=o-1&auth=message"
+
+    private func makeCheckoutCoordinator(clientSecret: String? = "cs-checkout-secret") -> HostedWebView.Coordinator {
+        let coordinator = HostedWebView.Coordinator(host: HostedWebView(
+            url: Self.checkoutURL,
+            navigationPolicy: .crossmintMainFrame(resolvedHost: "staging.crossmint.com"),
+            clientSecret: clientSecret,
+            logAttributes: ["surface": "embedded-checkout"]
+        ))
+        coordinator.load(Self.checkoutURL, in: WKWebView())
+        return coordinator
+    }
+
+    private func askForTheSecret(_ coordinator: HostedWebView.Coordinator) {
+        coordinator.receive(#"{"event":"auth:required","data":{}}"#, frameURL: URL(string: Self.checkoutURL), isMainFrame: true)
+    }
+
+    private func watch(of coordinator: HostedWebView.Coordinator) -> Task<Void, Never>? {
+        guard case .watched(let watch) = coordinator.secretRequest else { return nil }
+        return watch
+    }
+
+    private var logsTheSecret: Bool {
+        spy.entries.contains { entry in
+            ([entry.message] + (entry.attributes ?? [:]).values).contains { $0.contains("cs-checkout-secret") }
+        }
+    }
+
+    @Test func pageThatNeverAsksForTheSecretLogsOneError() async throws {
+        let coordinator = makeCheckoutCoordinator()
+        coordinator.waitForSecretRequest = {}
+
+        coordinator.didFinishLoading(URL(string: Self.checkoutURL))
+        try await #require(watch(of: coordinator)).value
+
+        let errors = spy.entries.filter { $0.level == .error }
+        #expect(errors.map(\.message) == [LogEvents.authNotRequested])
+        #expect(errors.first?.attributes == [
+            "surface": "embedded-checkout", "host": "staging.crossmint.com", "path": "/sdk/2024-03-05/embedded-checkout"
+        ])
+    }
+
+    enum WatchEnd: CaseIterable {
+        case ask, commit, load, dismantle
+    }
+
+    @Test(arguments: WatchEnd.allCases)
+    func watchThatEndsEarlyLogsNoError(end: WatchEnd) async throws {
+        let coordinator = makeCheckoutCoordinator()
+        let webView = WKWebView()
+        coordinator.responder.webView = webView
+        var resume: CheckedContinuation<Void, Never>?
+        coordinator.waitForSecretRequest = { await withCheckedContinuation { resume = $0 } }
+
+        coordinator.didFinishLoading(URL(string: Self.checkoutURL))
+        let watch = try #require(watch(of: coordinator))
+        while resume == nil { await Task.yield() }
+        switch end {
+        case .ask: askForTheSecret(coordinator)
+        case .commit: coordinator.webView(webView, didCommit: nil)
+        case .load: coordinator.load(Self.checkoutURL, in: webView)
+        case .dismantle: HostedWebView.dismantleUIView(webView, coordinator: coordinator)
+        }
+        resume?.resume()
+        await watch.value
+
+        #expect(spy.entry(LogEvents.authNotRequested) == nil)
+        #expect((spy.entry(LogEvents.bridgeOutbound) != nil) == (end == .ask))
+        #expect(!logsTheSecret)
+    }
+
+    @Test(arguments: [
+        ("cs-checkout-secret", true, checkoutURL),
+        (nil, false, checkoutURL),
+        ("cs-checkout-secret", false, "https://staging.crossmint.com/signin")
+    ] as [(String?, Bool, String)])
+    func pageThatAskedOrNeedsNoSecretIsNotWatched(clientSecret: String?, asked: Bool, finished: String) {
+        let coordinator = makeCheckoutCoordinator(clientSecret: clientSecret)
+        if asked { askForTheSecret(coordinator) }
+
+        coordinator.didFinishLoading(URL(string: finished))
+
+        #expect(watch(of: coordinator) == nil)
+    }
 }

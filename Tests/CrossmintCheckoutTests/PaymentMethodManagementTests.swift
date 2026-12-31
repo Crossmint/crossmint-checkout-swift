@@ -7,6 +7,7 @@
 
 import Foundation
 import JavaScriptCore
+import SwiftUI
 import Testing
 @testable import CrossmintCheckout
 
@@ -159,6 +160,34 @@ func formUrlLeavesTheSubmitToTheAppAndHoldsNoToken(mode: CheckoutCardMode, modes
     #expect(try query(url)["hideSubmitButton"] == "true")
     #expect(try query(url)["hostShowsSubmitErrors"] == "true")
     #expect(!url.absoluteString.contains("buyer"))
+}
+
+@MainActor
+@Test(arguments: [(CheckoutLocale.frCA, "fr-CA"), (nil, nil)])
+func formUrlCarriesTheLocaleOnlyWhenSet(locale: CheckoutLocale?, param: String?) throws {
+    let view = CrossmintPaymentMethodManagement(
+        apiKey: "ck_staging_test", jwt: JWT, controller: CrossmintPaymentMethodManagementController(), locale: locale
+    )
+
+    #expect(try query(view.generatePageUrl())["locale"] == param)
+}
+
+@MainActor
+@Test(arguments: [(ColorScheme.light, "#000000"), (.dark, "#FFFFFF")])
+func formUrlResolvesAppearanceColorsForTheColorScheme(colorScheme: ColorScheme, expected: String) throws {
+    let dynamic = UIColor { $0.userInterfaceStyle == .dark ? .white : .black }
+    let view = CrossmintPaymentMethodManagement(
+        apiKey: "ck_staging_test",
+        jwt: JWT,
+        controller: CrossmintPaymentMethodManagementController(),
+        appearance: CheckoutAppearance(variables: CheckoutAppearanceVariables(
+            colors: CheckoutVariablesColorStyle(backgroundPrimary: .uiColor(dynamic))
+        ))
+    )
+
+    let appearance = try query(view.generatePageUrl(colorScheme: colorScheme))["appearance"]
+
+    #expect(appearance == #"{"variables":{"colors":{"backgroundPrimary":"\#(expected)"}}}"#)
 }
 
 @MainActor
