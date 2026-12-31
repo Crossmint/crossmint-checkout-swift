@@ -277,7 +277,7 @@ struct HostedWebView: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
             Logger.checkout.debug(LogEvents.webviewNavigationCommit, attributes: attributes(for: webView.url))
-            responder.forgetPendingRequests()
+            responder.forgetDocument()
             secretRequest = .pending
         }
 

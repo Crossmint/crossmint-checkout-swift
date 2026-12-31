@@ -13,6 +13,7 @@ final class BridgeResponder {
     weak var webView: WKWebView?
     // The page has one request of each kind in flight and sends no request IDs.
     private var pending: [String: UUID] = [:]
+    private var accepted: Set<String> = []
     // Tests replace it to run without WebKit.
     lazy var runScript: @MainActor (String) async throws -> Void = { [weak self] script in
         guard let webView = self?.webView else { throw WKError(.webViewInvalidated) }
@@ -81,9 +82,14 @@ final class BridgeResponder {
         }
     }
 
-    /// Drops the replies to the requests of a document the web view no longer shows.
-    func forgetPendingRequests() {
+    func acceptOnce(_ event: String) -> Bool {
+        accepted.insert(event).inserted
+    }
+
+    /// Drops the pending replies and the accepted events of a document the web view no longer shows.
+    func forgetDocument() {
         pending = [:]
+        accepted = []
     }
 
     private static func attributes(for reply: BridgeReply, reason: String? = nil, error: String? = nil) -> [String: String] {

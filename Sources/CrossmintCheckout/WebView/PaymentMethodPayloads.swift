@@ -79,6 +79,12 @@ struct HandshakePayload: Codable {
     let requestVerificationId: String
 }
 
+struct HeightPayload: Decodable {
+    let height: CGFloat
+
+    var isUsable: Bool { height > 0 && height <= 10_000 }
+}
+
 struct CardPayload: Decodable {
     private struct Details: Decodable {
         let brand: String
