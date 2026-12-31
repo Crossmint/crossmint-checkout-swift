@@ -13,4 +13,5 @@ enum LogSurface: String {
     case embeddedOfframp = "embedded-offramp"
     case paymentMethodManagement = "payment-method-management"
     case cvcRecollection = "cvc-recollection"
+    case protectedInput = "protected-input"
 }

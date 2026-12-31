@@ -149,6 +149,39 @@ final class EventLoggingTests {
         #expect(!logged.contains { $0.contains("buyer") || $0.contains("ck_staging_test") })
     }
 
+    @Test func protectedInputLogsHoldNothingPrivate() async throws {
+        let json = #"{"key":"field-key","label":"Field label","required":true,"handling":"protected","input":{"kind":"text"}}"#
+        let controller = CrossmintProtectedInputController()
+        let view = CrossmintProtectedInput(
+            apiKey: "ck_staging_test",
+            jwt: "header.buyer.signature",
+            field: try JSONDecoder().decode(ProtectedInputField.self, from: Data(json.utf8)),
+            controller: controller
+        )
+        let page = try view.generatePageUrl()
+        let coordinator = HostedWebView.Coordinator(host: view.hostedWebView(for: page))
+        coordinator.responder.runScript = { script in
+            guard let id = script.firstMatch(of: /"requestId":"([^"]+)"/)?.1 else { return }
+            let result = #"{"status":"collected","input":{"protectedInputId":"input-1"}}"#
+            for _ in 1...2 {
+                coordinator.receive(#"{"event":"protected-input:result","data":{"requestId":"\#(id)","result":\#(result)}}"#, frameURL: page, isMainFrame: true)
+            }
+        }
+        coordinator.host.onUpdate?()
+        coordinator.load(page.absoluteString, in: WKWebView())
+        coordinator.receive(#"{"event":"ui:height.changed","data":{"height":58}}"#, frameURL: page, isMainFrame: true)
+
+        #expect(try await controller.collect() == "input-1")
+
+        #expect(spy.entry(LogEvents.protectedInputReady)?.level == .info)
+        #expect(spy.entry(LogEvents.protectedInputCollectFinished)?.attributes == ["outcome": "collected"])
+        #expect(spy.entry(LogEvents.protectedInputCollectLate)?.level == .warning)
+        let logged = spy.entries.flatMap { ($0.attributes ?? [:]).values }
+        for secret in ["buyer", "ck_staging_test", "input-1", "field-key", "Field label", "Field%20label"] {
+            #expect(!logged.contains { $0.contains(secret) })
+        }
+    }
+
     @Test func loadStartLogsHostAndPathWithoutQuery() {
         makeCoordinator().load("https://staging.crossmint.com/sdk/unstable/identity-verification?apiKey=ck_staging_secret", in: WKWebView())
 
