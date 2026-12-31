@@ -14,6 +14,7 @@ public enum CheckoutLocale: String, Sendable, CaseIterable {
     case enUS = "en-US"
     case esES = "es-ES"
     case frFR = "fr-FR"
+    case frCA = "fr-CA"
     case itIT = "it-IT"
     case koKR = "ko-KR"
     case ptPT = "pt-PT"

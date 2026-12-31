@@ -13,9 +13,10 @@ struct BridgeReply: Equatable, Encodable {
     var rejected: Bool?
     var txId: String?
     var signature: String?
+    var clientSecret: String?
 
     // The event name goes next to this payload, not inside it.
     private enum CodingKeys: String, CodingKey {
-        case error, rejected, txId, signature
+        case error, rejected, txId, signature, clientSecret
     }
 }

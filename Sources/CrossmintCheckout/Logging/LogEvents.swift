@@ -32,6 +32,8 @@ enum LogEvents {
     static let bridgeOutboundDropped = "checkout.bridge.outbound.dropped"
     static let bridgeOutboundError = "checkout.bridge.outbound.error"
 
+    static let authNotRequested = "checkout.auth.notRequested"
+
     static let orderUpdated = "checkout.order.updated"
     static let orderUpdatedEmpty = "checkout.order.updated.empty"
     static let orderPhaseChanged = "checkout.order.phase.changed"
