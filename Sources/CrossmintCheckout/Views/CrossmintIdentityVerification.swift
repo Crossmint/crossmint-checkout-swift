@@ -38,7 +38,7 @@ public struct CrossmintIdentityVerification: View {
     /// - Parameters:
     ///   - apiKey: Your client-side API key. The key starts with `ck_`.
     ///   - credentials: The credentials of the pending verification, from the order.
-    ///   - appearance: The visual customization. Pass the same value as checkout to match it. A `nil` value keeps the default look.
+    ///   - appearance: The visual customization of a Crossmint verification session. Pass the same value as checkout to match it. A Persona inquiry keeps its own look. A `nil` value keeps the default look.
     ///   - locale: The language of the verification UI. A `nil` value uses the default of the hosted page.
     ///   - consoleLogLevel: The minimum level of the SDK messages that reach the system console.
     public init(
