@@ -206,6 +206,46 @@ final class EventLoggingTests {
         #expect(entry?.attributes == ["event": "crypto:load.success", "reason": "no-web-view"])
     }
 
+    @Test func droppedRailLogsItsIdentityOnly() throws {
+        let json = #"""
+        {"orderIntentId":"oi-1","status":"active","expiresAt":"2030-12-31T23:59:59Z","rails":[
+            {"rail":"agentic-token","provider":"other","status":"active","credentialFormats":["card"],"token":"tok-1"},
+            {"rail":"spt","provider":"stripe","status":"active","credentialFormats":["identifier"]}
+        ]}
+        """#
+        _ = try JSONDecoder().decode(OrderIntent.self, from: Data(json.utf8))
+
+        #expect(spy.entries == [.init(
+            level: .warning,
+            message: LogEvents.orderIntentRailDropped,
+            attributes: ["rail": "agentic-token", "provider": "other", "railStatus": "active"]
+        )])
+    }
+
+    @Test func droppedTicketLogsNoneOfItsValues() throws {
+        let json = #"""
+        {"orderIntentId":"oi-1","status":"active","expiresAt":"2030-12-31T23:59:59Z","rails":[],
+        "verificationConfig":{"environment":"sandbox","publicApiKey":"key-1","allowanceId":"alw-1"}}
+        """#
+        _ = try JSONDecoder().decode(OrderIntent.self, from: Data(json.utf8))
+
+        #expect(spy.entries == [.init(level: .warning, message: LogEvents.orderIntentTicketDropped, attributes: nil)])
+    }
+
+    @Test func unreadableAnswerLogsAnErrorAndIsNotTransient() async throws {
+        let url = try #require(URL(string: "https://staging.crossmint.com/api/unstable/order-intents/oi-1"))
+        let response = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+        let http = HTTPClient { _ in (Data(#"{"status":"active"}"#.utf8), response) }
+        let failure = await #expect(throws: HTTPFailure.self) {
+            let _: OrderIntent = try await http.send(URLRequest(url: url))
+        }
+
+        #expect(failure?.status == 200)
+        #expect(failure?.isTransient == false)
+        #expect(spy.entry(LogEvents.apiResponseDecodeError)?.level == .error)
+        #expect(spy.entry(LogEvents.apiResponseDecodeError)?.attributes?["error"]?.contains("orderIntentId") == true)
+    }
+
     private nonisolated static let checkoutURL = "https://staging.crossmint.com/sdk/2024-03-05/embedded-checkout?orderId=o-1&auth=message"
 
     private func makeCheckoutCoordinator(clientSecret: String? = "cs-checkout-secret") -> HostedWebView.Coordinator {
