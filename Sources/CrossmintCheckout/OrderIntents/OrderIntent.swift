@@ -73,7 +73,7 @@ extension OrderIntent: Decodable {
         }
     }
 
-    private static func date(fromISO8601 text: String) -> Date? {
+    static func date(fromISO8601 text: String) -> Date? {
         let formatter = ISO8601DateFormatter()
         if let date = formatter.date(from: text) { return date }
         formatter.formatOptions.insert(.withFractionalSeconds)

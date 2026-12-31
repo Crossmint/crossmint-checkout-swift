@@ -57,6 +57,10 @@ enum LogEvents {
     static let orderIntentTicketDropped = "checkout.orderIntent.ticket.dropped"
     static let apiResponseDecodeError = "checkout.api.response.decodeError"
 
+    static let cardNetworkCheckStart = "checkout.cardNetworkCheck.start"
+    static let cardNetworkCheckFinished = "checkout.cardNetworkCheck.finished"
+    static let cardNetworkCheckRequestFailed = "checkout.cardNetworkCheck.request.failed"
+
     static let paymentMethodReady = "checkout.paymentMethod.ready"
     static let paymentMethodUnavailable = "checkout.paymentMethod.unavailable"
     static let paymentMethodSubmitFinished = "checkout.paymentMethod.submit.finished"
