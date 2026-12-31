@@ -32,6 +32,8 @@ enum LogEvents {
     static let bridgeOutboundDropped = "checkout.bridge.outbound.dropped"
     static let bridgeOutboundError = "checkout.bridge.outbound.error"
 
+    static let authNotRequested = "checkout.auth.notRequested"
+
     static let orderUpdated = "checkout.order.updated"
     static let orderUpdatedEmpty = "checkout.order.updated.empty"
     static let orderPhaseChanged = "checkout.order.phase.changed"
@@ -58,4 +60,9 @@ enum LogEvents {
     static let cardNetworkCheckStart = "checkout.cardNetworkCheck.start"
     static let cardNetworkCheckFinished = "checkout.cardNetworkCheck.finished"
     static let cardNetworkCheckRequestFailed = "checkout.cardNetworkCheck.request.failed"
+
+    static let paymentMethodReady = "checkout.paymentMethod.ready"
+    static let paymentMethodUnavailable = "checkout.paymentMethod.unavailable"
+    static let paymentMethodSubmitFinished = "checkout.paymentMethod.submit.finished"
+    static let paymentMethodSubmitLate = "checkout.paymentMethod.submit.late"
 }

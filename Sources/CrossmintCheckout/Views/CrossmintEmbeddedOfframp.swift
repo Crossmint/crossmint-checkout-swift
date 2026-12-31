@@ -244,15 +244,10 @@ public struct CrossmintEmbeddedOfframp: View {
             queryItems.append(URLQueryItem(name: "canSignMessage", value: "true"))
         }
 
-        let url = try HostedPageURL.build(
+        return try HostedPageURL.buildPage(
             host: environment.crossmintHost,
             path: "/sdk/unstable/embedded-offramp",
             queryItems: queryItems
         )
-        // The page reads the query with URLSearchParams, which turns a literal + into a space.
-        guard let pageUrl = URL(string: url.replacingOccurrences(of: "+", with: "%2B")) else {
-            throw CheckoutError.invalidConfiguration("Failed to construct URL")
-        }
-        return pageUrl
     }
 }

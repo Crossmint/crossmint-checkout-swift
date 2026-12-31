@@ -19,9 +19,25 @@ final class BridgeResponder {
         _ = try await webView.callAsyncJavaScript(script, contentWorld: .page)
     }
 
-    private struct Message: Encodable {
+    private struct Message<Payload: Encodable>: Encodable {
         let event: String
-        let data: BridgeReply
+        let data: Payload
+    }
+
+    @discardableResult
+    func post(_ event: String, _ data: some Encodable) async -> Bool {
+        guard let script = Self.script(event: event, data: data) else {
+            Logger.checkout.error(LogEvents.bridgeOutboundDropped, attributes: ["event": event, "reason": "not-encodable"])
+            return false
+        }
+        do {
+            try await runScript(script)
+            Logger.checkout.debug(LogEvents.bridgeOutbound, attributes: ["event": event])
+            return true
+        } catch {
+            Logger.checkout.error(LogEvents.bridgeOutboundError, attributes: ["event": event, "error": error.localizedDescription])
+            return false
+        }
     }
 
     func send(_ reply: BridgeReply) {
@@ -78,7 +94,11 @@ final class BridgeResponder {
     }
 
     static func script(for reply: BridgeReply) -> String? {
-        let message = Message(event: reply.event, data: reply)
+        script(event: reply.event, data: reply)
+    }
+
+    private static func script(event: String, data: some Encodable) -> String? {
+        let message = Message(event: event, data: data)
         guard let json = try? message.toJSON() else { return nil }
         return """
         (() => {
